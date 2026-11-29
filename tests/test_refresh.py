@@ -193,31 +193,15 @@ def _refused_at(aioclient_mock, url: str) -> None:
     aioclient_mock.get(url, exc=aiohttp.ClientConnectorError(MagicMock(), OSError(111, "Connection refused")))
 
 
-async def test_a_stack_that_moved_to_tls_is_asked_by_the_name_on_its_certificate(hass: HomeAssistant, aioclient_mock) -> None:
+async def test_a_bridge_still_in_clear_is_not_moved_to_tls_by_itself(hass: HomeAssistant, aioclient_mock) -> None:
+    """#2098: the http era's path is gone. Even with a genuine Stack's certificate at the address it
+    called in clear, the bridge reads nothing and changes nothing: it is moved by the Refresh step."""
     entry, bridge = await _set_up(hass, dict(BEFORE))
     _refused_at(aioclient_mock, f"{BEFORE[CONF_API_BASE_URL]}/bridge/connection")
-    aioclient_mock.get(f"{BY_ADDRESS}/bridge/connection", json=NOW)
     with patch("custom_components.turzi_bridge.tls.async_stack_name_at", AsyncMock(return_value=NAME)) as named, \
          patch.object(hass.config_entries, "async_schedule_reload", MagicMock()) as reload:
         await bridge.connection_refused_callback()
-    # The address it already had, and nothing else, is where the name was read.
-    named.assert_awaited_once_with(hass, ADDRESS, 8126)
-    (_m1, first, _d1, _h1), (_m2, second, _d2, headers) = aioclient_mock.mock_calls
-    assert str(first) == f"{BEFORE[CONF_API_BASE_URL]}/bridge/connection"
-    assert str(second) == f"{BY_ADDRESS}/bridge/connection" and headers["Authorization"] == "Bearer token-1"
-    data = entry.data
-    assert (data[CONF_BROKER], data[CONF_PORT], data[CONF_USE_TLS], data[CONF_TLS_SERVER_NAME]) == (ADDRESS, 8883, True, NAME)
-    assert (data[CONF_API_BASE_URL], data[CONF_API_ADDRESS], data["password"]) == (BY_NAME, ADDRESS, "new")
-    assert (data[CONF_HOUSE_ID], data[CONF_BRIDGE_TOKEN]) == ("house-1", "token-1")
-    reload.assert_called_once_with(entry.entry_id)
-
-
-async def test_a_certificate_that_is_not_a_stacks_changes_nothing(hass: HomeAssistant, aioclient_mock) -> None:
-    entry, bridge = await _set_up(hass, dict(BEFORE))
-    _refused_at(aioclient_mock, f"{BEFORE[CONF_API_BASE_URL]}/bridge/connection")
-    with patch("custom_components.turzi_bridge.tls.async_stack_name_at", AsyncMock(return_value=None)), \
-         patch.object(hass.config_entries, "async_schedule_reload", MagicMock()) as reload:
-        await bridge.connection_refused_callback()
+    named.assert_not_awaited()
     assert len(aioclient_mock.mock_calls) == 1 and dict(entry.data) == BEFORE
     reload.assert_not_called()
 

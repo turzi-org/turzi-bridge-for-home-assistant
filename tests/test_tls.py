@@ -139,21 +139,6 @@ def test_the_name_is_the_certificates_one_stack_name() -> None:
     assert tls.stack_name_in({}) is None
 
 
-@pytest.mark.parametrize(
-    "base_url",
-    ["https://api.turzi.com/api/v2", BY_NAME, BY_ADDRESS, "http://stack.local:8126/api/v2", f"http://{ADDRESS}/api/v2"],
-)
-async def test_only_a_stack_called_in_clear_by_its_address_is_looked_at(hass: HomeAssistant, base_url: str) -> None:
-    with patch.object(tls, "async_stack_name_at") as named:
-        assert await tls.async_stack_moved_to_tls(hass, base_url) is None
-    named.assert_not_called()
-
-
-async def test_a_stack_in_clear_is_asked_again_by_its_name_at_its_address(hass: HomeAssistant) -> None:
-    with patch.object(tls, "async_stack_name_at", return_value=NAME):
-        assert await tls.async_stack_moved_to_tls(hass, f"http://{ADDRESS}:8126/api/v2") == (BY_NAME, ADDRESS)
-
-
 # The same Stack id as NAME, in dev's old zone: the rename #2096 is about.
 OLD_NAME = "k7q2m9xw3d.dev.stack.turzi.cloud"
 
@@ -164,7 +149,7 @@ OLD_NAME = "k7q2m9xw3d.dev.stack.turzi.cloud"
         ("https://api.turzi.com/api/v2", ADDRESS),   # the cloud, not a Stack
         (f"https://{OLD_NAME}:8126/api/v2", None),   # no address this installation trusts
         (BY_ADDRESS, ADDRESS),                       # already by its address
-        (f"http://{ADDRESS}:8126/api/v2", ADDRESS),  # in clear: async_stack_moved_to_tls's case
+        (f"http://{ADDRESS}:8126/api/v2", ADDRESS),  # in clear: never moved by itself (#2098)
     ],
 )
 async def test_only_a_stack_by_name_with_a_known_address_is_looked_at_for_a_new_name(

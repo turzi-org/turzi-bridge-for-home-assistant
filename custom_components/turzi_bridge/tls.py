@@ -160,9 +160,7 @@ def stack_name_in(certificate: dict[str, Any]) -> str | None:
 async def async_stack_name_at(hass: HomeAssistant, address: str, port: int) -> str | None:
     """The name of the Stack serving TLS at this address, read from its certificate.
 
-    For a bridge that knew its Stack while it still served in clear: once the
-    Stack has its certificate it closes every clear port (BUILDING_TLS.md D4),
-    the bridge's way to ask for its connection included, and the name to
+    For a bridge whose Stack's name changed (async_stack_renamed): the name to
     verify is in the answer it can no longer get. The address is the one this
     installation already trusted; the certificate must chain to a public
     authority and be for a Stack's name, which only the platform can obtain.
@@ -188,21 +186,6 @@ async def async_stack_name_at(hass: HomeAssistant, address: str, port: int) -> s
     return name
 
 
-async def async_stack_moved_to_tls(hass: HomeAssistant, base_url: str) -> tuple[str, str] | None:
-    """Where to ask now, when the Stack this bridge called in clear serves only TLS.
-
-    Returns the API's base URL by the Stack's name and the address to dial, or
-    None when the URL was not a Stack's in clear or nobody there is a Stack.
-    """
-    url = URL(base_url)
-    if url.scheme != "http" or not url.host or not _is_address(url.host) or url.explicit_port is None:
-        return None
-    name = await async_stack_name_at(hass, url.host, url.explicit_port)
-    if name is None:
-        return None
-    return str(url.with_scheme("https").with_host(name)), url.host
-
-
 async def async_stack_renamed(hass: HomeAssistant, base_url: str, address: str | None) -> tuple[str, str] | None:
     """Where to ask now, when the Stack this bridge reaches by its address holds another name (#2096).
 
@@ -211,9 +194,9 @@ async def async_stack_renamed(hass: HomeAssistant, base_url: str, address: str |
     the old name, which the certificate there no longer carries, and the old
     name may not resolve any more: neither of its ways reaches the API to ask
     for the new connection. So the name is read from the certificate at the
-    address this installation already trusted, under the same rule as
-    async_stack_moved_to_tls: it must chain to a public authority and be a
-    Stack's name, which only the platform can obtain. And it must be the SAME
+    address this installation already trusted (async_stack_name_at): it must
+    chain to a public authority and be a Stack's name, which only the platform
+    can obtain. And it must be the SAME
     Stack: the first label, the Stack's id, unchanged, only the zone after it
     different. Any genuine Stack's certificate chains and matches the rule, so
     without that whoever held another Stack's key at this address could move
