@@ -1,5 +1,6 @@
 """The catalog is the publish scope: filter rows in, exclusions marked."""
 
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
@@ -120,3 +121,38 @@ async def test_a_device_with_no_connections_sends_an_empty_list(hass: HomeAssist
     light = next(e for e in build_catalog(hass, entry) if e["id"] == "light.sin_red")
 
     assert light["device"]["connections"] == []
+
+
+async def test_says_what_home_assistant_keeps_off_a_dashboard(hass: HomeAssistant) -> None:
+    """#3038: diagnostic/config entities and hidden ones are reported in HA's words, not dropped."""
+    registry = er.async_get(hass)
+    rssi = registry.async_get_or_create(
+        "switch", "zigbee", "rssi", suggested_object_id="rssi", entity_category=EntityCategory.DIAGNOSTIC
+    )
+    firmware = registry.async_get_or_create(
+        "switch", "zigbee", "fw", suggested_object_id="firmware", entity_category=EntityCategory.CONFIG
+    )
+    hidden = registry.async_get_or_create("switch", "zigbee", "h", suggested_object_id="oculto")
+    registry.async_update_entity(hidden.entity_id, hidden_by=er.RegistryEntryHider.USER)
+    by_integration = registry.async_get_or_create(
+        "switch", "zigbee", "hi", suggested_object_id="interno", hidden_by=er.RegistryEntryHider.INTEGRATION
+    )
+    plain = registry.async_get_or_create("switch", "zigbee", "p", suggested_object_id="bomba")
+    hass.states.async_set("switch.sin_registro", "off", {})
+
+    catalog = {e["id"]: e for e in build_catalog(hass, bridge_entry(hass, domain_filter("switch")))}
+
+    def words(entity_id: str) -> tuple:
+        return catalog[entity_id]["entity_category"], catalog[entity_id]["hidden"]
+
+    assert words(rssi.entity_id) == ("diagnostic", False)
+    assert words(firmware.entity_id) == ("config", False)
+    assert words(hidden.entity_id) == (None, True)
+    assert words(by_integration.entity_id) == (None, True)
+    assert words(plain.entity_id) == (None, False)
+    assert words("switch.sin_registro") == (None, False)
+    # Still published: the platform decides what to suggest, the bridge only reports.
+    assert all(catalog[e]["exposed"] for e in catalog)
+    # Plain JSON values, so the catalog's hash stays stable.
+    assert all(type(e["hidden"]) is bool for e in catalog.values())
+    assert all(type(e["entity_category"]) is str for e in catalog.values() if e["entity_category"])

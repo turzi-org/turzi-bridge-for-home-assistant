@@ -104,6 +104,14 @@ def _device_of(devices: dr.DeviceRegistry, device_id: str | None) -> dict[str, A
     }
 
 
+def _registry_word(reg_entry: er.RegistryEntry | None, field: str) -> str | None:
+    """A registry enum as the word Home Assistant stores (`diagnostic`, `config`), or None."""
+    value = getattr(reg_entry, field, None) if reg_entry is not None else None
+    if value is None:
+        return None
+    return str(getattr(value, "value", value))
+
+
 def build_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any]]:
     """Build the entity catalog: the bridge's actual publish scope.
 
@@ -162,6 +170,16 @@ def build_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any
                 "last_seen": state.last_updated.isoformat() if state else None,
                 "added_on": added_on,
                 "device": device,
+                # What Home Assistant itself keeps off a dashboard (turzi-apps
+                # BRIDGE_CLOUD_API.md §3, #3038): a diagnostic or configuration
+                # entity (an RSSI, a firmware switch) and one a person or its
+                # integration hid. The category in HA's own words, null when it
+                # has none; `hidden` true when HA holds a `hidden_by`. An entity
+                # with no registry entry has neither. The platform leaves them
+                # out of its suggestions and role pickers; they are still
+                # published and still listed, so nothing that used one breaks.
+                "entity_category": _registry_word(reg_entry, "entity_category"),
+                "hidden": reg_entry is not None and reg_entry.hidden_by is not None,
             }
         )
 
