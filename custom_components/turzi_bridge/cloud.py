@@ -71,6 +71,24 @@ CATALOG_TIMEOUT = aiohttp.ClientTimeout(total=30)
 CAPABILITIES = ["remote_config"]
 
 
+def _area_of(devices: dr.DeviceRegistry, reg_entry: Any) -> str | None:
+    """The entity's area as Home Assistant shows it: its own, else its device's.
+
+    An entity in HA usually has no area of its own and follows its device's; HA
+    sets `area_id` on the entity only when someone moves that one entity
+    elsewhere (turzi-apps#3186: at Cedro Azul 553 of 557 catalog entities read
+    no area although nearly all sat in a room through their device). The
+    platform places a house's things in rooms by this area, so sending only the
+    entity's own left them nowhere.
+    """
+    if reg_entry.area_id:
+        return reg_entry.area_id
+    if not reg_entry.device_id:
+        return None
+    device = devices.async_get(reg_entry.device_id)
+    return device.area_id if device is not None and device.area_id else None
+
+
 def _device_of(devices: dr.DeviceRegistry, device_id: str | None) -> dict[str, Any] | None:
     """The Home Assistant device an entity belongs to, as the catalog reports it.
 
@@ -141,7 +159,7 @@ def build_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any
                 or reg_entry.entity_id
             )
             created_at = getattr(reg_entry, "created_at", None)
-            area = reg_entry.area_id
+            area = _area_of(devices, reg_entry)
             added_on = created_at.isoformat() if created_at else None
             device = _device_of(devices, reg_entry.device_id)
         else:

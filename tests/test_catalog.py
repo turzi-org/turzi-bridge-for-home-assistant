@@ -156,3 +156,43 @@ async def test_says_what_home_assistant_keeps_off_a_dashboard(hass: HomeAssistan
     # Plain JSON values, so the catalog's hash stays stable.
     assert all(type(e["hidden"]) is bool for e in catalog.values())
     assert all(type(e["entity_category"]) is str for e in catalog.values() if e["entity_category"])
+
+
+async def test_an_entity_with_no_area_of_its_own_reports_its_devices(hass: HomeAssistant) -> None:
+    # turzi-apps#3186: HA puts most entities in a room through their device. The
+    # catalog's area is the entity's own when it has one, else its device's, and
+    # none when neither has one (or the entity has no device).
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers import device_registry as dr
+
+    entry = bridge_entry(hass, domain_filter("light"))
+    areas = ar.async_get(hass)
+    cocina = areas.async_create("Cocina")
+    patio = areas.async_create("Patio")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("demo", "tira")}, name="Tira LED"
+    )
+    dr.async_get(hass).async_update_device(device.id, area_id=cocina.id)
+    bare = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("demo", "suelta")}, name="Suelta"
+    )
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "demo", "follows", suggested_object_id="mesada", device_id=device.id)
+    moved = registry.async_get_or_create("light", "demo", "moved", suggested_object_id="farol", device_id=device.id)
+    # HA lets only an entity with a name of its own sit somewhere else than its device.
+    registry.async_update_entity(moved.entity_id, name="Farol", area_id=patio.id)
+    registry.async_get_or_create("light", "demo", "bare", suggested_object_id="velador", device_id=bare.id)
+    registry.async_get_or_create("light", "demo", "alone", suggested_object_id="tira")
+    for entity_id in ("light.mesada", "light.farol", "light.velador", "light.tira"):
+        hass.states.async_set(entity_id, "on", {})
+    hass.states.async_set("light.sin_registro", "on", {})
+
+    area = {e["id"]: e["area"] for e in build_catalog(hass, entry)}
+
+    assert area == {
+        "light.mesada": cocina.id,
+        "light.farol": patio.id,
+        "light.velador": None,
+        "light.tira": None,
+        "light.sin_registro": None,
+    }
