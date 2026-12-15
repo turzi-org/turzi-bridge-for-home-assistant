@@ -26,6 +26,7 @@ import aiohttp
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
@@ -89,6 +90,19 @@ def _area_of(devices: dr.DeviceRegistry, reg_entry: Any) -> str | None:
     return device.area_id if device is not None and device.area_id else None
 
 
+def _area_name(areas: ar.AreaRegistry, area_id: str | None) -> str | None:
+    """The area's name as Home Assistant shows it, for people (turzi-apps#3275).
+
+    `area` stays the area's id, which the platform keys a unit's rooms and an
+    area's place on, so it is sent beside it and never instead of it. None for
+    no area, or one gone from the registry.
+    """
+    if not area_id:
+        return None
+    area = areas.async_get_area(area_id)
+    return area.name if area is not None and area.name else None
+
+
 def _device_of(devices: dr.DeviceRegistry, device_id: str | None) -> dict[str, Any] | None:
     """The Home Assistant device an entity belongs to, as the catalog reports it.
 
@@ -142,6 +156,7 @@ def build_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any
     scope = scope_of(entry)
     blocked = blocked_of(entry)
     devices = dr.async_get(hass)
+    areas = ar.async_get(hass)
     entities: list[dict[str, Any]] = []
     for candidate in candidates(hass):
         if not scope.includes(candidate.entity_id, candidate.device_class):
@@ -182,6 +197,7 @@ def build_catalog(hass: HomeAssistant, entry: ConfigEntry) -> list[dict[str, Any
                 "slug": entity_id.split(".", 1)[1],
                 "name": name,
                 "area": area,
+                "area_name": _area_name(areas, area),
                 "device_class": candidate.device_class,
                 "exposed": entity_id not in blocked,
                 "locally_blocked": entity_id in blocked,
@@ -215,6 +231,7 @@ class TurziCloudSync:
         self._last_hash: str | None = None
         self._unsub_registry: callback | None = None
         self._unsub_devices: callback | None = None
+        self._unsub_areas: callback | None = None
 
     # ── Lifecycle ────────────────────────────────────────────────────────
 
@@ -238,6 +255,11 @@ class TurziCloudSync:
         self._unsub_devices = self.hass.bus.async_listen(
             dr.EVENT_DEVICE_REGISTRY_UPDATED, _on_registry_updated
         )
+        # The catalog carries each area's name too (turzi-apps#3275): renaming
+        # an area changes the area registry alone.
+        self._unsub_areas = self.hass.bus.async_listen(
+            ar.EVENT_AREA_REGISTRY_UPDATED, _on_registry_updated
+        )
 
     def stop(self) -> None:
         if self._unsub_registry:
@@ -246,6 +268,9 @@ class TurziCloudSync:
         if self._unsub_devices:
             self._unsub_devices()
             self._unsub_devices = None
+        if self._unsub_areas:
+            self._unsub_areas()
+            self._unsub_areas = None
         if self._debounce_task and not self._debounce_task.done():
             self._debounce_task.cancel()
 

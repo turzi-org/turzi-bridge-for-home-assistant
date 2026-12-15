@@ -196,3 +196,28 @@ async def test_an_entity_with_no_area_of_its_own_reports_its_devices(hass: HomeA
         "light.tira": None,
         "light.sin_registro": None,
     }
+
+
+async def test_an_area_is_sent_by_its_id_with_its_name_beside_it(hass: HomeAssistant) -> None:
+    # turzi-apps#3275: the platform keys rooms on the area's id and showed it to
+    # people («living_room»); its name rides beside it, and an entity with no
+    # area sends neither.
+    from homeassistant.helpers import area_registry as ar
+    from homeassistant.helpers import device_registry as dr
+
+    entry = bridge_entry(hass, domain_filter("light"))
+    living = ar.async_get(hass).async_create("Living Room")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("demo", "sofa")}, name="Sofa"
+    )
+    dr.async_get(hass).async_update_device(device.id, area_id=living.id)
+    registry = er.async_get(hass)
+    registry.async_get_or_create("light", "demo", "sofa", suggested_object_id="sofa", device_id=device.id)
+    registry.async_get_or_create("light", "demo", "alone", suggested_object_id="tira")
+    for entity_id in ("light.sofa", "light.tira"):
+        hass.states.async_set(entity_id, "on", {})
+
+    areas = {e["id"]: (e["area"], e["area_name"]) for e in build_catalog(hass, entry)}
+
+    assert living.id == "living_room"
+    assert areas == {"light.sofa": ("living_room", "Living Room"), "light.tira": (None, None)}
