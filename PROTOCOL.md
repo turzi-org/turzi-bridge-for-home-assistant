@@ -389,6 +389,7 @@ On receipt the core SHOULD stop its connection attempts and surface a re-enrollm
 | `effect` | string | Active effect name |
 | `min_color_temp_kelvin` | int | Minimum supported color temperature |
 | `max_color_temp_kelvin` | int | Maximum supported color temperature |
+| `supported_color_modes` | string[] | Color modes the light supports, whether on or off (capability). `["onoff"]` is a light with no brightness. |
 
 ### `fan`
 

@@ -246,6 +246,10 @@ DOMAIN_ATTRIBUTES: dict[str, list[str]] = {
         "effect",
         "min_color_temp_kelvin",
         "max_color_temp_kelvin",
+        # Capability (Protocol v1.1 §4): published on or off, and what tells an on/off relay
+        # (["onoff"]) from a dimmable light. Without it the app drew a brightness slider on
+        # every light (#3306).
+        "supported_color_modes",
     ],
     "fan": [
         "percentage",

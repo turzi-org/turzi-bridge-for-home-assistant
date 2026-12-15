@@ -141,6 +141,22 @@ async def test_a_domain_without_an_attribute_map_still_publishes_its_features(ha
     assert payload["attributes"] == {"supported_features": 1}
 
 
+async def test_a_light_says_which_color_modes_it_supports_even_off(hass: HomeAssistant) -> None:
+    """An on/off relay says so (#3306): the app drew a brightness slider on every light."""
+    bridge = make_bridge(hass, bridge_entry(hass, domain_filter("light")))
+    bridge._setup_state_listener()
+    hass.states.async_set("light.ducha", "off", {"supported_color_modes": ["onoff"], "color_mode": None})
+    hass.states.async_set("light.living", "on", {"supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 128})
+    await hass.async_block_till_done()
+
+    def attributes(object_id: str) -> dict:
+        topic = f"house/{HOUSE}/state/light/{object_id}"
+        return json.loads([p for t, p, _ in bridge._client.publishes if t == topic][-1])["attributes"]
+
+    assert attributes("ducha") == {"supported_color_modes": ["onoff"]}
+    assert attributes("living") == {"supported_color_modes": ["brightness"], "color_mode": "brightness", "brightness": 128}
+
+
 async def test_a_fan_says_its_speeds_and_presets(hass: HomeAssistant) -> None:
     """The app's numbered-speed tile and presets need them (app APP_WORK §19)."""
     bridge = make_bridge(hass, bridge_entry(hass, domain_filter("fan")))
