@@ -160,6 +160,16 @@ async def test_an_entity_its_controller_stops_listing_goes(hass: HomeAssistant) 
     assert hass.states.get(ours(hass, "lock.access__portal")).state == "locked"
 
 
+async def test_a_state_for_an_entity_its_controller_does_not_list_is_dropped(hass: HomeAssistant) -> None:
+    _, bridge = await set_up(hass)
+    await hear(hass, bridge, ENTITIES, {"entities": LISTING["entities"][:1]})
+    await hear(hass, bridge, AVAILABILITY, {"state": "online"})
+    await hear(hass, bridge, CONTACT, state("on", device_class="door"))
+    await hear(hass, bridge, LOCK, state("locked"))
+    assert ours(hass, "binary_sensor.access__portal_contacto") is None
+    assert hass.states.get(ours(hass, "lock.access__portal")).state == "locked"
+
+
 async def test_a_bad_payload_is_dropped_and_the_rest_keeps_working(hass: HomeAssistant) -> None:
     _, bridge = await set_up(hass)
     await hear(hass, bridge, AVAILABILITY, b"\xff not json")
