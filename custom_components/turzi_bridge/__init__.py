@@ -18,6 +18,7 @@ from homeassistant.helpers.issue_registry import (
 )
 from homeassistant.helpers.start import async_at_started
 
+from .access import TurziAccess
 from .cloud import TurziCloudSync
 from .const import (
     CONF_API_ADDRESS,
@@ -61,13 +62,19 @@ _LOGGER = logging.getLogger(__name__)
 
 type TurziConfigEntry = ConfigEntry
 
+# «Turzi Access» (access.py, turzi-apps#3810): the access controllers' doors, read only.
+PLATFORMS = ["binary_sensor", "lock", "switch"]
+
 
 async def async_setup_entry(hass: HomeAssistant, entry: TurziConfigEntry) -> bool:
     """Set up turzi Bridge from a config entry."""
     bridge = TurziMqttBridge.from_config_entry(hass, entry)
 
+    access = TurziAccess(hass, entry.entry_id)
+    bridge.access = access
     hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = {"bridge": bridge, "cloud": None}
+    hass.data[DOMAIN][entry.entry_id] = {"bridge": bridge, "cloud": None, "access": access}
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Cloud-enrolled entries get the management plane: catalog registration
     # up (HTTPS) and remote exposure config down (catalog response + the
@@ -220,6 +227,8 @@ def ensure_snapshot(hass: HomeAssistant, entry: TurziConfigEntry, bridge: TurziM
 
 async def async_unload_entry(hass: HomeAssistant, entry: TurziConfigEntry) -> bool:
     """Unload a turzi Bridge config entry."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     data = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None) or {}
 
     cloud: TurziCloudSync | None = data.get("cloud")

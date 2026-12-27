@@ -23,6 +23,7 @@ from .const import (
     CONF_AUTO_ADD_NEW,
     CONF_FILTER_SNAPSHOT,
     DEFAULT_AUTO_ADD_NEW,
+    DOMAIN,
     FILTER_ENTITIES,
     SUBENTRY_DOMAIN_FILTER,
     SUBENTRY_ENTITY_FILTER,
@@ -89,6 +90,12 @@ def scope_of(entry: ConfigEntry, options: Mapping[str, Any] | None = None) -> Pu
 # ── Measuring against Home Assistant ──────────────────────────────────────
 
 
+def is_own_entity(hass: HomeAssistant, entity_id: str) -> bool:
+    """An entity of this integration (its «Turzi Access» doors), which is never published back up to Turzi."""
+    entry = er.async_get(hass).async_get(entity_id)
+    return entry is not None and entry.platform == DOMAIN
+
+
 def candidates(hass: HomeAssistant) -> Iterator[Candidate]:
     """Every enabled registry entity, then every unregistered state.
 
@@ -104,7 +111,8 @@ def candidates(hass: HomeAssistant) -> Iterator[Candidate]:
     """
     registry = er.async_get(hass)
     for entry in registry.entities.values():
-        if entry.disabled_by:
+        if entry.disabled_by or entry.platform == DOMAIN:
+            # This integration's own «Turzi Access» entities are Turzi's doors: never offered back up.
             continue
         state = hass.states.get(entry.entity_id)
         device_class = (

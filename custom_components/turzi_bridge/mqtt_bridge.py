@@ -41,7 +41,8 @@ from homeassistant.loader import async_get_integration
 
 from .tls import async_stack_context
 from .exposure import PublishScope
-from .scope import blocked_of, scope_of
+from .access import ACCESS_PREFIX, ACCESS_TOPICS, TurziAccess
+from .scope import blocked_of, is_own_entity, scope_of
 
 from .event_mapping import turzi_event
 from .const import (
@@ -162,6 +163,8 @@ class TurziMqttBridge:
         self._scope: PublishScope = scope
         # The exclusions: never published, in any mode; they win over everything.
         self._never_expose: set[str] = set(never_expose or [])
+        # «Turzi Access» (access.py): what this bridge reads under `access/` on the building's broker.
+        self.access: TurziAccess | None = None
 
         # Internal state
         self._client: aiomqtt.Client | None = None
@@ -250,6 +253,10 @@ class TurziMqttBridge:
         its first state_changed publishes it.
         """
         if entity_id in self._never_expose:
+            return False
+        # Never this integration's own «Turzi Access» entities: they are Turzi's doors, and
+        # publishing them would bring each door back into Turzi as a Home Assistant entity.
+        if is_own_entity(self.hass, entity_id):
             return False
         device_class = None
         if self._scope.needs_device_class(entity_id):
@@ -739,6 +746,13 @@ class TurziMqttBridge:
         reload_topic = f"house/{self._house_id}/app/command/reload"
         await self._subscribe_optional(client, reload_topic, 1)
 
+        # «Turzi Access» (access.py): the access controllers' doors on the building's broker.
+        # Quiet when refused: a bridge on a broker with no access controller is not granted them.
+        if self.access is not None:
+            for topic in ACCESS_TOPICS:
+                if _suback_refused(await client.subscribe(topic, qos=1)):
+                    _LOGGER.debug("Broker refused '%s': no access controller here to read", topic)
+
         # Remote exposure config (retained; cloud mode only)
         if self.exposure_callback is not None:
             config_topic = f"house/{self._house_id}/config/exposure"
@@ -1006,6 +1020,12 @@ class TurziMqttBridge:
     async def _handle_message(self, message: aiomqtt.Message) -> None:
         """Route an incoming MQTT message to the appropriate handler."""
         topic = str(message.topic)
+
+        # «Turzi Access»: a door's state, its controller's availability or entity list
+        if topic.startswith(ACCESS_PREFIX):
+            if self.access is not None:
+                self.access.handle(topic, message.payload)
+            return
 
         # Heartbeat ping
         if topic == f"house/{self._house_id}/app/command/heartbeat":

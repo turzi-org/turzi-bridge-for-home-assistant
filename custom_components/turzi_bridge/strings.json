@@ -261,5 +261,10 @@
         "reconfigure_successful": "Exclusion saved."
       }
     }
+  },
+  "exceptions": {
+    "access_read_only": {
+      "message": "Turzi Access is read only: doors are opened through Turzi, never from Home Assistant."
+    }
   }
 }

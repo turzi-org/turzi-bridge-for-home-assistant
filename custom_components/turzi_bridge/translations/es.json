@@ -261,5 +261,10 @@
         "reconfigure_successful": "Exclusión guardada."
       }
     }
+  },
+  "exceptions": {
+    "access_read_only": {
+      "message": "Turzi Access es de solo lectura: las puertas se abren desde Turzi, nunca desde Home Assistant."
+    }
   }
 }

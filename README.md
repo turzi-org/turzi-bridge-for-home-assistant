@@ -160,6 +160,19 @@ All selectable domains and their published attributes are specified in [PROTOCOL
 
 ---
 
+## Turzi Access: the building's doors in Home Assistant
+
+Where the building has a Turzi access controller, this integration also creates **read-only** entities for its doors, read from the building's broker, where the controller publishes them ([turzi-apps `PROTOCOL_V1.1.md` §8](https://github.com/turzi-org/turzi-apps/blob/dev/PROTOCOL_V1.1.md)):
+
+- `lock` (a door's relay), `binary_sensor` (its contact or another input) and `switch` (any other relay), grouped by door in the device registry and named as in Turzi;
+- a change shows at once, with no internet, and no panel is polled for it;
+- every entity of a controller is `unavailable` while that controller is offline, and so is any terminal it could not read;
+- a lock held open on purpose carries `held` and `held_until`.
+
+They take **no commands**: a door opens through Turzi (the app, the TCM or an automation there), never from Home Assistant. They are **never published back up** to Turzi, whatever the exposure rows say, so a door never comes back into Turzi as a Home Assistant entity. The broker gives this bridge's login read access to those topics only; a bridge where the building has no access controller simply hears nothing.
+
+---
+
 ## Troubleshooting
 
 **Enrollment fails**
